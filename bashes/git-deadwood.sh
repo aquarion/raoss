@@ -42,6 +42,9 @@ remove_worktree_if_merged() {
 		echo " - Skipping $path ($branch): locked"
 	elif ! git merge-base --is-ancestor "refs/heads/$branch" "$MAIN"; then
 		echo " - Keeping $path ($branch): not merged"
+	elif ! git merge-base --is-ancestor "refs/heads/$branch" "$(git rev-parse --abbrev-ref "$branch@{upstream}" 2>/dev/null || echo HEAD)"; then
+		# Same test `git branch -d` applies: upstream if set, else HEAD.
+		echo " - Keeping $path ($branch): not merged into its upstream (unpushed?)"
 	elif git worktree remove "$path" 2>/dev/null; then
 		echo " - Removed $path ($branch)"
 	else
