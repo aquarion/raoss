@@ -6,10 +6,9 @@
 # Worktree removal is deliberately conservative: it never touches the main
 # worktree, the one you are standing in, locked worktrees, detached HEADs,
 # worktrees with uncommitted/untracked changes (plain `git worktree remove`
-# refuses those), or branches pointing exactly at main. A brand-new branch is
-# technically "merged", so once main has moved on a clean, empty worktree is
-# indistinguishable from a merged one and will go; nothing is lost, as it has
-# no commits or changes.
+# refuses those). A brand-new branch with no commits counts as merged, so a
+# clean, empty worktree will go too; nothing is lost, as it has no commits or
+# changes.
 
 COLOR_RED='\033[0;31m'
 COLOR_GREEN='\033[0;32m'
@@ -30,7 +29,6 @@ else
 fi
 
 echo -e "${COLOR_GREEN}Removing worktrees whose branch has been merged into $MAIN${COLOR_RESET}"
-MAIN_SHA=$(git rev-parse "$MAIN")
 HERE=$(git rev-parse --show-toplevel)
 FOUND_WORKTREE=0
 
@@ -44,8 +42,6 @@ remove_worktree_if_merged() {
 		echo " - Skipping $path ($branch): locked"
 	elif ! git merge-base --is-ancestor "refs/heads/$branch" "$MAIN"; then
 		echo " - Keeping $path ($branch): not merged"
-	elif [ "$(git rev-parse "refs/heads/$branch")" = "$MAIN_SHA" ]; then
-		echo " - Keeping $path ($branch): no commits beyond $MAIN"
 	elif git worktree remove "$path" 2>/dev/null; then
 		echo " - Removed $path ($branch)"
 	else
