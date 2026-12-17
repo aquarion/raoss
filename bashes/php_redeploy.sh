@@ -85,5 +85,9 @@ if [ $YES -ne 1 ]; then
 	[[ "$ans" =~ ^[Yy]$ ]] || exit 1
 fi
 for repo in "${TODO[@]}"; do
-	gh workflow run release.yml -R "$repo" -f version_bump=patch && echo "Released $repo: https://github.com/$repo/actions/workflows/release.yml"
+	if out=$(gh workflow run release.yml -R "$repo" -f version_bump=patch 2>&1); then
+		echo "Released $repo: $(grep -o 'https://[^ ]*/runs/[0-9]*' <<<"$out" || echo "https://github.com/$repo/actions/workflows/release.yml")"
+	else
+		echo "FAILED $repo: $out"
+	fi
 done
