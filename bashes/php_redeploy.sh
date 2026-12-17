@@ -69,6 +69,11 @@ while read -r repo; do
 	if [ -z "$want" ] || [[ "$have" < "$want" ]]; then
 		echo "WAIT $repo: $from not yet rebuilt for PHP $target on Docker Hub"; continue
 	fi
+	# idempotent: a release published after the exact-version base tag already has this PHP
+	rel=$(gh release view -R "$repo" --json publishedAt -q .publishedAt 2>/dev/null)
+	if [ -n "$rel" ] && [[ "$rel" > "$want" ]]; then
+		echo "DONE $repo: already released ($rel) after PHP $target"; continue
+	fi
 	echo "OK   $repo: $from == PHP $target"
 	TODO+=("$repo")
 done < <(for o in $ORGS; do gh repo list "$o" --no-archived --source -L 300 --json nameWithOwner -q '.[].nameWithOwner'; done)
