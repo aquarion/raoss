@@ -1,6 +1,11 @@
 #!/bin/bash
-# Deletes local branches already merged into main (or master), then prunes
-# stale remote-tracking references with git fetch --prune.
+# Removes worktrees whose branch is already merged into main (or master),
+# deletes local branches already merged, then prunes stale remote-tracking
+# references with git fetch --prune.
+#
+# Worktrees are skipped if they are the main or current one, locked, detached,
+# dirty (git worktree remove refuses), or on a branch that is unmerged or
+# unpushed. A new branch with no commits counts as merged and goes too.
 
 COLOR_RED='\033[0;31m'
 COLOR_GREEN='\033[0;32m'
@@ -20,8 +25,53 @@ else
 	exit 5
 fi
 
+echo -e "${COLOR_GREEN}Removing worktrees whose branch has been merged into $MAIN${COLOR_RESET}"
+HERE=$(git rev-parse --show-toplevel)
+
+remove_worktree_if_merged() {
+	local path="$1" branch="$2" locked="$3"
+	[ -z "$branch" ] && return          # detached HEAD
+	[ "$branch" = "$MAIN" ] && return
+	[ "$path" = "$HERE" ] && return
+	# Same test `git branch -d` applies: upstream if set, else HEAD.
+	local upstream
+	upstream=$(git rev-parse --abbrev-ref "$branch@{upstream}" 2>/dev/null) || upstream=HEAD
+	if [ -n "$locked" ]; then
+		echo " - Skipping $path ($branch): locked"
+	elif ! git merge-base --is-ancestor "refs/heads/$branch" "$MAIN"; then
+		echo " - Keeping $path ($branch): not merged"
+	elif ! git merge-base --is-ancestor "refs/heads/$branch" "$upstream"; then
+		echo " - Keeping $path ($branch): not merged into its upstream (unpushed?)"
+	elif git worktree remove "$path" 2>/dev/null; then
+		echo " - Removed $path ($branch)"
+	else
+		echo -e " - ${COLOR_RED}Keeping $path ($branch): has uncommitted changes${COLOR_RESET}"
+	fi
+}
+
+# --porcelain emits one block per worktree, separated by blank lines. The
+# first block is the main worktree, which we never remove.
+first=1 wt_path="" wt_branch="" wt_locked=""
+while IFS= read -r line; do
+	case "$line" in
+	"worktree "*) wt_path="${line#worktree }" ;;
+	"branch refs/heads/"*) wt_branch="${line#branch refs/heads/}" ;;
+	"locked"*) wt_locked=1 ;;
+	"")
+		if [ -n "$wt_path" ]; then
+			[ "$first" = 1 ] || remove_worktree_if_merged "$wt_path" "$wt_branch" "$wt_locked"
+			first=0
+		fi
+		wt_path="" wt_branch="" wt_locked=""
+		;;
+	esac
+done < <(git worktree list --porcelain; echo)
+git worktree prune
+
+echo ""
 echo -e "${COLOR_GREEN}Deleting local branches that have been merged into $MAIN${COLOR_RESET}"
-BRANCHES=$(git branch --merged=$MAIN | grep -v $MAIN)
+# Lines starting with * or + are checked out here / in another worktree.
+BRANCHES=$(git branch --merged="$MAIN" | grep -vE "^[*+]|^ +${MAIN}\$")
 [ -n "$BRANCHES" ] && echo "$BRANCHES" | xargs git branch -d
 
 echo ""
@@ -29,5 +79,5 @@ echo -e "${COLOR_GREEN}Pruning locally tracked remote branches${COLOR_RESET}"
 git fetch --prune
 
 echo -e "${COLOR_GREEN}Pruning local branches tracking a deleted remote${COLOR_RESET}"
-BRANCHES=$(git branch -vv | awk '/: gone]/ && $1 != "*" {print $1}')
+BRANCHES=$(git branch -vv | awk '/: gone]/ && $1 != "*" && $1 != "+" {print $1}')
 [ -n "$BRANCHES" ] && echo "$BRANCHES" | xargs git branch -d
