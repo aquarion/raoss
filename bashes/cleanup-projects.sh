@@ -1,6 +1,10 @@
 #!/bin/bash
 # Iterates over subdirectories of the current directory, switches each git repo to
-# main, pulls the latest changes, then prunes merged branches via git deadwood.
+# main, pulls the latest changes, then prunes merged branches and worktrees via
+# git deadwood. Optional first argument is the directory search depth (default 1;
+# use 2 or 3 for a workspace with repos grouped under category directories).
+# Linked worktrees (where .git is a file) are skipped; deadwood handles those
+# from their main checkout.
 
 STARTING_DIRECTORY=$(realpath .)
 MAXDEPTH=${1:-1}
